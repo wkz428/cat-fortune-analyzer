@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>喵相研究所 · AI猫脸分析</title>
+    <!-- 柔雅字体 & 基础样式 -->
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'WenQuanYi Micro Hei', sans-serif;
+        }
+
+        body {
+            background-color: #fdf8e7;  /* 宣纸底色 */
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            position: relative;
+            overflow-x: hidden;
+        }
+
+        /* 背景云纹纹理 (极淡的装饰) */
+        body::before {
+            content: "";
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-image: url('data:image/svg+xml;utf8,<svg width="60" height="60" viewBox="0 0 60 60" xmlns="http://www.w3.org/2000/svg"><path d="M20 20 Q 30 10 40 20 Q 45 28 35 35 Q 28 42 20 40 Q 10 38 15 28 Q 8 22 20 20" fill="none" stroke="%23ddd0b5" stroke-width="0.8" opacity="0.2"/><path d="M45 45 Q 52 40 55 48 Q 53 55 45 52 Q 38 53 40 45 Q 42 40 45 45" fill="none" stroke="%23ddd0b5" stroke-width="0.6" opacity="0.2"/></svg>');
+            background-repeat: repeat;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .page {
+            position: relative;
+            z-index: 2;
+            width: 100%;
+            max-width: 420px;  /* 手机卡片宽度 */
+            padding: 1.2rem 1rem 2rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            transition: opacity 0.3s ease;
+        }
+
+        /* 页面切换隐藏/显示 */
+        .page.hidden {
+            display: none;
+        }
+
+        /* ----- 赛博元素：霓虹青 & 墨笔触 ----- */
+        .neon-text {
+            color: #00b8a9;
+            text-shadow: 0 0 3px #00d4b0, 0 0 8px rgba(0, 212, 176, 0.3);
+            font-weight: 600;
+        }
+
+        .ink-card {
+            background: rgba(253, 248, 231, 0.75);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            border: 1px solid #e6d8b5;
+            border-radius: 32px;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.05), inset 0 1px 3px rgba(255, 255, 240, 0.8);
+            padding: 1.8rem 1.5rem;
+            width: 100%;
+            margin-bottom: 1.2rem;
+        }
+
+        .chinese-ornament {
+            display: flex;
+            justify-content: center;
+            gap: 0.5rem;
+            margin: 1rem 0 0.5rem;
+            color: #b8a480;
+            font-size: 0.8rem;
+            letter-spacing: 3px;
+        }
+
+        .btn-primary {
+            background: #2d2d2d;  /* 墨黑 */
+            border: none;
+            border-radius: 60px;
+            padding: 1rem 2rem;
+            color: #fdf8e7;
+            font-weight: 600;
+            font-size: 1.2rem;
+            letter-spacing: 2px;
+            box-shadow: 0 8px 0 #0f0f0f, 0 10px 20px rgba(0,0,0,0.1);
+            transition: all 0.1s ease;
+            width: fit-content;
+            min-width: 200px;
+            margin: 0.5rem auto;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            border: 1px solid #5e5e5e;
+        }
+
+        .btn-primary:active {
+            transform: translateY(6px);
+            box-shadow: 0 2px 0 #0f0f0f, 0 5px 12px rgba(0,0,0,0.1);
+        }
+
+        .btn-secondary {
+            background: transparent;
+            border: 2px solid #2d2d2d;
+            border-radius: 60px;
+            padding: 0.8rem 1.6rem;
+            color: #2d2d2d;
+            font-weight: 500;
+            font-size: 1rem;
+            transition: 0.2s;
+            cursor: pointer;
+            margin: 0.5rem auto;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .cat-eye-decoration {
+            width: 60px;
+            height: 30px;
+            background: radial-gradient(circle at 30% 50%, #00d4b0 2px, transparent 3px), 
+                        radial-gradient(circle at 70% 50%, #00d4b0 2px, transparent 3px);
+            background-size: 30px 10px, 30px 10px;
+            background-repeat: no-repeat;
+            background-position: left center, right center;
+            opacity: 0.7;
+            margin: 0 auto 0.5rem;
+        }
+
+        /* 上传区域样式 */
+        .upload-area {
+            border: 2px dashed #b8a480;
+            background: rgba(255, 245, 215, 0.5);
+            border-radius: 48px;
+            padding: 2rem 1rem;
+            text-align: center;
+            margin: 1rem 0;
+            transition: 0.2s;
+            cursor: pointer;
+        }
+
+        .upload-area.dragover {
+            border-color: #00b8a9;
+            background: rgba(0, 212, 176, 0.05);
+        }
+
+        .cat-icon-big {
+            font-size: 3rem;
+            filter: drop-shadow(2px 4px 4px rgba(0,0,0,0.1));
+        }
+
+        /* 分析结果卡片 */
+        .result-card {
+            background: #fffef7;
+            border-radius: 32px;
+            border: 1px solid #e0d4b0;
+            padding: 1.8rem 1.2rem;
+            width: 100%;
+            margin: 0.5rem 0 1rem;
+            box-shadow: 0 10px 0 #d8cbab;
+        }
+
+        .face-tag {
+            background: #f0e9d2;
+            border-radius: 40px;
+            padding: 0.4rem 1rem;
+            font-weight: 600;
+            color: #3b3b3b;
+            display: inline-block;
+            border-left: 4px solid #00b8a9;
+        }
+
+        .stamp {
+            border: 2px solid #b55a5a;
+            color: #b55a5a;
+            padding: 0.2rem 1rem;
+            border-radius: 30px;
+            font-size: 0.8rem;
+            transform: rotate(-2deg);
+            font-weight: 600;
+            display: inline-block;
+        }
+
+        .fortune-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+            margin: 1.2rem 0;
+        }
+
+        .footer-note {
+            color: #908768;
+            font-size: 0.8rem;
+            text-align: center;
+            margin-top: 2rem;
+            border-top: 1px solid #e0d4b0;
+            padding-top: 1rem;
+        }
+
+        /* 滚动条 */
+        .hot-scroll {
+            background: #ece3cf;
+            border-radius: 30px;
+            padding: 0.6rem 1rem;
+            white-space: nowrap;
+            overflow-x: auto;
+            width: 100%;
+            margin: 1rem 0;
+            font-size: 0.9rem;
+            color: #5b4f38;
+            scrollbar-width: thin;
+        }
+
+        .cat-paw {
+            display: inline-block;
+            margin: 0 6px;
+            color: #b8a480;
+        }
+
+        /* 示例猫图占位 */
+        .demo-cat-img {
+            width: 100px;
+            height: 100px;
+            border-radius: 50%;
+            background: #d9cdb0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 0.8rem;
+            border: 3px solid #fff;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            font-size: 2.8rem;
+        }
+    </style>
+</head>
+<body>
+    <!-- 页面1: 首页 (landing) -->
+    <div id="page-landing" class="page">
+        <div class="cat-eye-decoration"></div>
+        <h1 style="font-size: 2.2rem; font-weight: 700; letter-spacing: 6px; color: #2d2d2d;">喵相<span class="neon-text">研究所</span></h1>
+        <div class="chinese-ornament">㊣ 乾 坤 猫 眼 ㊣</div>
+
+        <div class="ink-card" style="text-align: center; padding: 2rem 1rem;">
+            <div class="demo-cat-img">🐱</div>
+            <p style="font-size: 1.2rem; margin: 0.5rem 0; font-weight: 500;">上传猫片 · 看透喵生</p>
+            <p style="color: #6f6753; margin-bottom: 1rem;">面相 · 运势 · 性格 · 前世今生</p>
+            <div style="display: flex; flex-wrap: wrap; gap: 0.8rem; justify-content: center; margin: 1.4rem 0;">
+                <span class="face-tag">😼 霸道总裁</span>
+                <span class="face-tag">😻 招财体质</span>
+                <span class="face-tag">🙀 拆家队长</span>
+            </div>
+        </div>
+
+        <!-- 热门分析滚动条 (模拟引流) -->
+        <div class="hot-scroll">
+            <span>🔥 热门: 橘师傅 大富大贵</span><span class="cat-paw">🐾</span>
+            <span>布偶小乖 公主命</span><span class="cat-paw">🐾</span>
+            <span>无毛蛋蛋 学术大拿</span><span class="cat-paw">🐾</span>
+            <span>狸花阿强 江湖大侠</span><span class="cat-paw">🐾</span>
+        </div>
+
+        <button class="btn-primary" id="goToUploadBtn">
+            <span>📸</span> 上传猫主子的脸
+        </button>
+
+        <p style="color: #a29578; margin-top: 1rem; font-size: 0.9rem;">已有 12,386 只猫被看相</p>
+        <div class="footer-note">—— 赛博相面 · 仅供娱乐 ——</div>
+    </div>
+
+    <!-- 页面2: 上传页 (upload) -->
+    <div id="page-upload" class="page hidden">
+        <div style="width: 100%; display: flex; align-items: center; margin-bottom: 1rem;">
+            <button id="backFromUpload" style="background: none; border: none; font-size: 1.8rem; cursor: pointer; color: #2d2d2d;">←</button>
+            <h2 style="flex:1; text-align: center; font-weight: 500;">上传正面猫片</h2>
+            <div style="width: 30px;"></div>
+        </div>
+
+        <div class="ink-card" style="padding: 1.5rem 1rem;">
+            <div id="uploadArea" class="upload-area">
+                <div class="cat-icon-big">🐈‍⬛</div>
+                <p style="font-weight: 500; margin: 0.5rem 0;">点击或拖拽照片到此</p>
+                <p style="font-size: 0.8rem; color: #9b907a;">支持jpg/png，猫咪正脸更准</p>
+                <input type="file" id="fileInput" accept="image/*" style="display: none;">
+            </div>
+
+            <div style="display: flex; gap: 10px; justify-content: center; margin: 1.2rem 0;">
+                <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='18' fill='%23e0d4b0' stroke='%23b8a480' stroke-width='1'/%3E%3Ccircle cx='13' cy='16' r='3' fill='%232d2d2d'/%3E%3Ccircle cx='27' cy='16' r='3' fill='%232d2d2d'/%3E%3Cpath d='M14 26 Q20 31 26 26' stroke='%232d2d2d' stroke-width='2' fill='none' /%3E%3C/svg%3E" style="border-radius: 12px; width: 50px; height: 50px; object-fit: cover;">
+                <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='18' fill='%23d9cdb0' stroke='%23b8a480' stroke-width='1'/%3E%3Ccircle cx='13' cy='15' r='3.5' fill='%232d2d2d'/%3E%3Ccircle cx='27' cy='15' r='3.5' fill='%232d2d2d'/%3E%3Cpath d='M13 26 Q20 34 27 26' stroke='%232d2d2d' stroke-width='2' fill='none' /%3E%3C/svg%3E" style="border-radius: 12px; width: 50px; height: 50px; object-fit: cover;">
+                <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='18' fill='%23c7bb9b' stroke='%23b8a480' stroke-width='1'/%3E%3Ccircle cx='13' cy='16' r='3' fill='%232d2d2d'/%3E%3Ccircle cx='27' cy='16' r='3' fill='%232d2d2d'/%3E%3Cpath d='M15 27 Q20 29 25 27' stroke='%232d2d2d' stroke-width='2' fill='none' /%3E%3C/svg%3E" style="border-radius: 12px; width: 50px; height: 50px; object-fit: cover;">
+            </div>
+            <p style="color:#8e8470; font-size:0.85rem; text-align:center;">⬆️ 试试点击上传，或直接用示例</p>
+            <button class="btn-secondary" id="simulateUploadBtn" style="margin-top: 0.2rem;">🔍 用示例猫分析</button>
+        </div>
+
+        <div style="margin-top: 1.8rem; text-align: center; color: #b8a480; font-size: 0.9rem;">
+            <span class="cat-paw">🐾</span> 上传即表示同意《喵相协议》<span class="cat-paw">🐾</span>
+        </div>
+    </div>
+
+    <!-- 页面3: 分析结果页 (result) -->
+    <div id="page-result" class="page hidden">
+        <div style="width: 100%; display: flex; align-items: center; margin-bottom: 0.5rem;">
+            <button id="backFromResult" style="background: none; border: none; font-size: 1.8rem; cursor: pointer; color: #2d2d2d;">←</button>
+            <h2 style="flex:1; text-align: center; font-size: 1.4rem;">🧾 喵相命书</h2>
+            <div style="width: 30px;"></div>
+        </div>
+
+        <!-- 结果卡片内容 (随机生成，每次展示不同风格) -->
+        <div class="result-card" id="resultContent">
+            <!-- 动态用js填充，这里给出一套默认占位结构 -->
+            <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem;">
+                <div class="demo-cat-img" id="resultCatEmoji" style="width: 70px; height: 70px; margin:0;">🐱</div>
+                <div>
+                    <span class="face-tag" id="resultFaceType">🐯 江湖大侠喵</span>
+                    <div style="margin-top: 6px;"><span class="stamp" id="resultLuck">运势上上签</span></div>
+                </div>
+            </div>
+
+            <div class="fortune-grid">
+                <div style="background: #f5efe0; border-radius: 20px; padding: 0.7rem;">
+                    <div style="color: #b8a480;">面相</div>
+                    <div style="font-weight:700; font-size:1.1rem;" id="resultFaceDetail">剑眉星目</div>
+                </div>
+                <div style="background: #f5efe0; border-radius: 20px; padding: 0.7rem;">
+                    <div style="color: #b8a480;">性格</div>
+                    <div style="font-weight:700; font-size:1.1rem;" id="resultPersonality">侠义心肠</div>
+                </div>
+                <div style="background: #f5efe0; border-radius: 20px; padding: 0.7rem;">
+                    <div style="color: #b8a480;">今日猫运</div>
+                    <div style="font-weight:700;" id="resultDaily">罐罐加倍</div>
+                </div>
+                <div style="background: #f5efe0; border-radius: 20px; padding: 0.7rem;">
+                    <div style="color: #b8a480;">前世</div>
+                    <div style="font-weight:700;" id="resultPast">江湖剑客</div>
+                </div>
+            </div>
+
+            <div style="background: #eae1cf; border-radius: 30px; padding: 0.8rem; margin: 0.8rem 0;">
+                <span style="font-weight:600;">👑 匹配大师</span>：<span id="resultMatch">令狐冲</span>
+            </div>
+            <p style="font-style: italic; color:#5f5540;" id="resultDesc">「眉宇间一股正气，适合行侠仗义（抓沙发）」</p>
+            <!-- 分享引导 -->
+            <div style="display:flex; gap:8px; justify-content:center; margin-top:1.2rem;">
+                <button class="btn-secondary" style="padding:0.5rem 1rem; font-size:0.9rem;" id="shareBtn">📲 保存卡片</button>
+                <button class="btn-secondary" style="padding:0.5rem 1rem; font-size:0.9rem;" id="newAnalyzeBtn">🔄 再看一只</button>
+            </div>
+        </div>
+
+        <!-- 二维码区 模拟引流 -->
+        <div style="display: flex; justify-content: center; gap: 1rem; background: #e6dcc8; border-radius: 50px; padding: 0.6rem 1.2rem; margin: 1rem 0;">
+            <span>📱 扫码看更多猫相</span>
+            <span style="background:#2d2d2d; color:#fdf8e7; padding:0.2rem 0.8rem; border-radius: 20px;">🐾 喵</span>
+        </div>
+        <div class="footer-note">分享给猫友，解锁不同面相</div>
+    </div>
+
+    <script>
+        (function() {
+            // 页面切换
+            const landing = document.getElementById('page-landing');
+            const upload = document.getElementById('page-upload');
+            const result = document.getElementById('page-result');
+
+            // 按钮
+            const goToUploadBtn = document.getElementById('goToUploadBtn');
+            const backFromUpload = document.getElementById('backFromUpload');
+            const backFromResult = document.getElementById('backFromResult');
+            const simulateUploadBtn = document.getElementById('simulateUploadBtn');
+            const uploadArea = document.getElementById('uploadArea');
+            const fileInput = document.getElementById('fileInput');
+            const newAnalyzeBtn = document.getElementById('newAnalyzeBtn');
+            const shareBtn = document.getElementById('shareBtn');
+
+            // 显示指定页面
+            function showPage(page) {
+                landing.classList.add('hidden');
+                upload.classList.add('hidden');
+                result.classList.add('hidden');
+                page.classList.remove('hidden');
+            }
+
+            goToUploadBtn.addEventListener('click', () => showPage(upload));
+            backFromUpload.addEventListener('click', () => showPage(landing));
+            backFromResult.addEventListener('click', () => showPage(upload));
+
+            // 模拟上传/点击示例 -> 跳转到结果页并填充随机面相
+            function generateRandomFortune() {
+                // 面相类型池
+                const faceTypes = ['👑 霸道总裁喵', '🍊 招财橘座', '🎓 学术大拿喵', '🤸 拆家队长', '🌸 邻家小妹喵', '⚔️ 江湖大侠喵', '🧘 高冷贵族喵', '😜 社牛症患者'];
+                const faceDetails = ['剑眉星目', '圆润天庭', '耳大招风', '胡须如针', '眼藏星辰', '鼻头带财', '嘴叼小鱼'];
+                const personalities = ['侠义心肠', '粘人精', '独立思考', '吃货转世', '社恐但皮', '腹黑大佬', '撒娇怪'];
+                const dailies = ['罐罐加倍', '沙发免拆', '窗外有鸟', '逗猫棒运', '午后酣睡', '跑酷吉时'];
+                const pasts = ['江湖剑客', '御前带猫侍卫', '鱼铺掌柜', '书院先生', '喵星贵族', '码头一霸'];
+                const matches = ['令狐冲', '哆啦A梦', '李荣浩', '加菲猫', 'Hello Kitty', '钢铁侠', '济公', '林黛玉'];
+                const descs = [
+                    '眉宇间一股正气，适合行侠仗义（抓沙发）',
+                    '双目有神，今天会主动踩奶',
+                    '鼻尖泛光，财运挡不住，加个罐头吧',
+                    '胡须微颤，似有大事发生——可能是想跑酷',
+                    '脸圆如月，一生不愁小鱼干',
+                    '眼尾上挑，擅长策划恶作剧'
+                ];
+
+                const r = (arr) => arr[Math.floor(Math.random() * arr.length)];
+                return {
+                    faceType: r(faceTypes),
+                    faceDetail: r(faceDetails),
+                    personality: r(personalities),
+                    daily: r(dailies),
+                    past: r(pasts),
+                    match: r(matches),
+                    desc: r(descs),
+                    luck: Math.random() > 0.3 ? '运势上上签' : '宜偷懒忌洗澡',
+                    emoji: ['🐱', '😺', '😸', '😻', '😼', '😽', '🙀', '😿'][Math.floor(Math.random() * 8)]
+                };
+            }
+
+            function updateResultContent() {
+                const f = generateRandomFortune();
+                document.getElementById('resultFaceType').innerText = f.faceType;
+                document.getElementById('resultFaceDetail').innerText = f.faceDetail;
+                document.getElementById('resultPersonality').innerText = f.personality;
+                document.getElementById('resultDaily').innerText = f.daily;
+                document.getElementById('resultPast').innerText = f.past;
+                document.getElementById('resultMatch').innerText = f.match;
+                document.getElementById('resultDesc').innerText = f.desc;
+                document.getElementById('resultLuck').innerText = f.luck;
+                document.getElementById('resultCatEmoji').innerText = f.emoji;
+            }
+
+            // 点击示例按钮或者上传区域模拟上传并显示结果
+            function triggerResult() {
+                updateResultContent();
+                showPage(result);
+            }
+
+            simulateUploadBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                triggerResult();
+            });
+
+            uploadArea.addEventListener('click', () => {
+                // 真实场景应调起文件选择，为了演示直接跳结果
+                fileInput.click(); // 但还是模拟触发结果
+            });
+
+            fileInput.addEventListener('change', function() {
+                if (this.files.length > 0) {
+                    triggerResult();
+                }
+            });
+
+            // 拖拽效果
+            uploadArea.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                uploadArea.classList.add('dragover');
+            });
+            uploadArea.addEventListener('dragleave', () => {
+                uploadArea.classList.remove('dragover');
+            });
+            uploadArea.addEventListener('drop', (e) => {
+                e.preventDefault();
+                uploadArea.classList.remove('dragover');
+                if (e.dataTransfer.files.length > 0) {
+                    triggerResult();
+                }
+            });
+
+            // 结果页内的“再看一只”
+            newAnalyzeBtn.addEventListener('click', () => {
+                updateResultContent();  // 刷新结果
+                // 保留在结果页
+            });
+
+            // 保存卡片模拟
+            shareBtn.addEventListener('click', () => {
+                alert('📸 长按图片即可保存到相册（演示模式）\n小红书文案：“给主子看了个相，太准了！”');
+            });
+
+            // 额外跳转：如果从结果页左上角返回则到上传页，已处理
+
+            // 初始显示首页
+            showPage(landing);
+
+            // 为让预览更有趣，预置第一次打开随便点
+        })();
+    </script>
+
+    <!-- 增加一个模拟浮动引流标记 -->
+    <div style="position: fixed; bottom: 16px; right: 16px; background: #2d2d2d; color: #fdf8e7; border-radius: 40px; padding: 8px 16px; font-size: 0.8rem; box-shadow: 0 4px 10px rgba(0,0,0,0.2); z-index: 99;">
+        ⚡ 小红书: 喵相研究所
+    </div>
+</body>
+</html>
